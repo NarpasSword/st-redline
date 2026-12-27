@@ -1,0 +1,13 @@
+{
+    "display_name": "Redline",
+    "loading_order": 9,
+    "requires": [],
+    "optional": [],
+    "dependencies": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "narpas",
+    "version": "0.1.0",
+    "homePage": "https://github.com/NarpasSword/st-redline",
+    "auto_update": false
+}

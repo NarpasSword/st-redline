@@ -1,0 +1,51 @@
+#redline_panel { display: none; }
+#redline_panel > * { margin: 4px 0; }
+.redline_run { width: 100%; }
+.redline_number { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.redline_number > :last-child { width: 110px; flex: none; margin: 0; }
+.redline_grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 2px 14px; }
+.redline_drawer_head, .redline_section_head { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.redline_drawer_head { cursor: pointer; padding: 5px 0; }
+.redline_section_head > b { flex: 1; }
+.redline_section { margin-top: 12px !important; }
+.redline_section small { opacity: .7; }
+.redline_editor { border: 1px solid var(--SmartThemeBorderColor); border-radius: 6px; padding: 4px 8px; margin: 4px 0; background: var(--black30a); }
+.redline_editor_head { display: flex; align-items: center; gap: 8px; }
+.redline_editor_head input { margin: 0; }
+.redline_editor_head select { width: 38%; margin: 0; }
+.redline_name { flex: 1; min-width: 0; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.redline_handle { cursor: grab; opacity: .5; }
+.redline_editor_head .fa-chevron-down { cursor: pointer; }
+.redline_editor_body { padding: 6px 0; }
+#redline_panel [hidden] { display: none; }
+
+#redline_bar { display: flex; align-items: center; gap: 10px; width: 100%; padding: 4px 10px; background: var(--SmartThemeBlurTintColor); border: 1px solid var(--SmartThemeBorderColor); border-radius: 8px; }
+.redline_bar_label { font-size: .85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
+.redline_bar_track { flex: 1; height: 5px; border-radius: 3px; background: var(--black50a); overflow: hidden; }
+.redline_bar_fill { height: 100%; width: 0; background: var(--SmartThemeQuoteColor); transition: width .3s; }
+#redline_bar .menu_button { margin: 0; }
+
+.redline_hidden .mes_text { visibility: hidden; max-height: 3em; overflow: hidden; position: relative; }
+.redline_hidden .mes_text::before { content: 'Editing…'; visibility: visible; position: absolute; opacity: .6; }
+.redline_review_btn { display: none !important; }
+.redline_edited .redline_review_btn { display: flex !important; }
+.mes[is_user="true"] .redline_edit { display: none; }
+
+.redline_review { text-align: left; }
+.redline_review h3 { margin: 0 0 4px; }
+.redline_tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.redline_tabs .menu_button { margin: 0; width: auto; }
+.redline_tab_on { border-color: var(--SmartThemeQuoteColor) !important; }
+.redline_card { border: 1px solid var(--SmartThemeBorderColor); border-radius: 6px; padding: 8px; margin: 6px 0; }
+.redline_off .redline_diff { opacity: .5; }
+.redline_chip { font-size: .75em; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--SmartThemeBorderColor); margin-right: 4px; }
+.redline_LOGIC { background: #2f6fb055; }
+.redline_ECHO { background: #a0652f66; }
+.redline_status, .redline_reason { font-size: .85em; opacity: .75; }
+.redline_diff, .redline_full, .redline_quote { white-space: pre-wrap; line-height: 1.5; margin: 6px 0; }
+.redline_quote { border-left: 3px solid var(--SmartThemeQuoteColor); padding-left: 8px; }
+.redline_review del { background: #c0392b55; text-decoration: line-through; }
+.redline_review ins { background: #27ae6055; text-decoration: none; }
+.redline_after { width: 100%; }
+.redline_over { color: #e67e22; }
+.redline_report td { padding: 3px 10px 3px 0; vertical-align: top; }
