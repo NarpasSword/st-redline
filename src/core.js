@@ -170,7 +170,7 @@ export function applyItems(original, edits, items, { source = '', guards = {}, n
             source,
             tag: TAGS.includes(tag) ? tag : 'WORDING',
             tier: TIERS.includes(tier) ? tier : 'P3',
-            lanes: [item.lane].flat().filter(x => typeof x === 'string' && x).map(x => x.toLowerCase()),
+            lanes: [...new Set([item.lane].flat().filter(x => typeof x === 'string').flatMap(x => x.toLowerCase().split(/[\s,/+&|]+/)).filter(Boolean))],
             reason: String(item.reason ?? ''),
         });
         applied++;

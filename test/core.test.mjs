@@ -58,6 +58,11 @@ test('later edits that touch earlier ones merge into one revertible patch', () =
     assert.equal(c.render(T, [edits[1]]), T.replace('waited for an answer', 'waited'));
 });
 
+test('combined lanes are split', () => {
+    const { edits } = c.applyItems(T, [], [{ find: 'She smiled.', replace: 'She left.', lane: 'Structure/logic, line' }], opts);
+    assert.deepEqual(edits[0].lanes, ['structure', 'logic', 'line']);
+});
+
 test('undoing an edit removes the patch', () => {
     const { edits } = c.applyItems(T, [], [{ find: 'She smiled.', replace: 'She left.' }, { find: 'She left.', replace: 'She smiled.' }], opts);
     assert.deepEqual(edits, []);
