@@ -1,6 +1,7 @@
 import { EDITOR_DEFAULTS, NEW_PROMPTS, ROLES, builtinPrompt, defaultPresets } from './defaults.js';
 import { st, settings, preset, save, notes, saveNotes, applyInjection, toast, h } from './state.js';
 import { profiles } from './llm.js';
+import { transferEditors } from './transfer.js';
 import { editMessage, lastAiMessage } from './actions.js';
 
 let root;
@@ -25,6 +26,32 @@ function connectionSelect(obj, key, emptyLabel) {
         list.map(p => h('option', { value: p.id, selected: p.id === obj[key] }, p.name)));
 }
 
+/** Dialog to copy or move editors from the active preset to another one. */
+async function transferDialog(preselected = []) {
+    const { Popup, POPUP_TYPE, POPUP_RESULT } = st();
+    const source = preset(), others = settings().presets.filter(p => p !== source);
+    if (!others.length) return toast('info', 'Add or duplicate a preset first.');
+    const picked = new Set(preselected);
+    const target = h('select', { class: 'text_pole', id: 'redline_transfer_target' }, others.map((p, i) => h('option', { value: i }, p.name)));
+    const groups = Object.keys(ROLES).map(role => {
+        const mine = source.editors.filter(e => e.role === role);
+        return mine.length ? h('div', {}, h('b', {}, ROLES[role].title), mine.map(e => h('label', { class: 'checkbox_label' },
+            h('input', { type: 'checkbox', checked: picked.has(e.id), dataset: { id: e.id }, onchange: ev => { if (ev.target.checked) picked.add(e.id); else picked.delete(e.id); } }),
+            h('span', {}, e.name)))) : '';
+    });
+    const MOVE = 2;
+    const popup = new Popup(h('div', { class: 'redline_transfer' }, h('h3', {}, `Copy or move editors from "${source.name}"`), h('label', {}, 'To preset', target), groups),
+        POPUP_TYPE.CONFIRM, '', { okButton: 'Copy', cancelButton: 'Cancel', customButtons: [{ text: 'Move', result: MOVE }], allowVerticalScrolling: true });
+    const result = await popup.show();
+    if (result !== POPUP_RESULT.AFFIRMATIVE && result !== MOVE) return;
+    const to = others[Number(target.value)];
+    const added = transferEditors(source, to, picked, { move: result === MOVE, newId: () => st().uuidv4() });
+    if (!added.length) return toast('info', 'No editors were selected.');
+    save();
+    render();
+    toast('success', `${added.length} editor${added.length === 1 ? '' : 's'} ${result === MOVE ? 'moved' : 'copied'} to "${to.name}".`);
+}
+
 function editorRow(e) {
     const list = preset().editors;
     const body = h('div', { class: 'redline_editor_body', hidden: !open.has(e.id) });
@@ -46,6 +73,7 @@ function editorRow(e) {
             h('div', { class: 'flex-container' },
                 e.builtin ? icon('fa-rotate-left', 'Restore the default prompt', () => { e.prompt = builtinPrompt(e.builtin) ?? e.prompt; save(); fill(); }) : '',
                 icon('fa-copy', 'Duplicate', () => { list.splice(list.indexOf(e) + 1, 0, { ...structuredClone(e), id: st().uuidv4(), name: `${e.name} copy` }); save(); render(); }),
+                icon('fa-right-left', 'Copy or move to another preset', () => transferDialog([e.id])),
                 icon('fa-trash', 'Delete', async () => { if (await st().Popup.show.confirm('Delete editor?', '')) { list.splice(list.indexOf(e), 1); save(); render(); } })));
     };
     if (open.has(e.id)) fill();
@@ -99,6 +127,7 @@ function presetBar() {
         h('select', { id: 'redline_preset', class: 'text_pole flex1', onchange: e => selectPreset(Number(e.target.value)) }, s.presets.map((p, i) => h('option', { value: i, selected: i === s.active_preset }, p.name))),
         icon('fa-pencil', 'Rename', async () => { const n = await Popup.show.input('Rename preset', '', preset().name); if (n) { preset().name = n; save(); render(); } }),
         icon('fa-copy', 'Duplicate preset', () => { s.presets.push({ ...structuredClone(preset()), name: `${preset().name} copy` }); selectPreset(s.presets.length - 1); }),
+        icon('fa-right-left', 'Copy or move editors to another preset', () => transferDialog()),
         icon('fa-file-import', 'Import preset', () => file.click()),
         icon('fa-file-export', 'Export preset', () => download(`redline-${preset().name}.json`, { ...preset(), editors: preset().editors.map(({ connection, ...e }) => e) })),
         icon('fa-rotate-left', 'Add fresh copies of the built-in presets', () => { s.presets.push(...defaultPresets()); selectPreset(s.presets.length - defaultPresets().length); }),

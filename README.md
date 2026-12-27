@@ -32,6 +32,8 @@ An optional **story editor** then updates a per-chat style sheet, which the logi
 
 Every editor has its own checkbox, connection profile, prompt and context options (recent messages, character card, persona, World Info, style sheet). Presets can be duplicated, imported and exported.
 
+To copy or move editors to another preset, use the arrows icon next to the preset list, or the one inside an editor's settings. Editors keep their prompt, connection and options. Desk rules belong to the preset, so the editor uses the rules of the preset it lands in.
+
 ## Using it
 
 - **Edit last message** in the settings panel or the wand menu, or the ruler icon in any message's menu.

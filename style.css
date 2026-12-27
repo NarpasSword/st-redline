@@ -49,3 +49,5 @@
 .redline_after { width: 100%; }
 .redline_over { color: #e67e22; }
 .redline_report td { padding: 3px 10px 3px 0; vertical-align: top; }
+.redline_transfer { text-align: left; }
+.redline_transfer > div { margin-top: 8px; }
