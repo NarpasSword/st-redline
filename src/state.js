@@ -18,6 +18,8 @@ export function initSettings() {
 
 export const save = () => st().saveSettingsDebounced();
 export const preset = () => settings().presets[settings().active_preset];
+/** The active preset's own word cap, or the general one when the preset has none. */
+export const wordCap = () => preset().cap_percent ?? settings().cap_percent;
 export const log = (...a) => { if (settings().debug) console.log('[Redline]', ...a); };
 export const toast = (kind, text) => globalThis.toastr?.[kind](text, 'Redline');
 

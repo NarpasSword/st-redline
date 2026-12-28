@@ -19,7 +19,7 @@ You need the built-in Connection Profiles extension and at least one profile. Te
 1. **Finders** read the message in parallel. Each looks for one kind of problem and reports it; none of them edits.
 2. The **managing editor** confirms the findings against the text and makes the edits. An edit applies only if its quoted text occurs exactly once. Refused edits go back once for correction.
 3. **Blind judges** compare each wording edit with the original without knowing which is which. By default 2 of 3 must prefer the edit. Logic and echo fixes skip the vote.
-4. The **word cap** keeps the most important edits and holds back the rest. The default is 10% of the original's words.
+4. The **word cap** keeps the most important edits and holds back the rest. The default is 10% of the original's words, and each preset can set its own cap.
 5. You **review** the result: switch single edits on or off, or reword them.
 6. The result is saved as a **new swipe**. The original stays one swipe away.
 
