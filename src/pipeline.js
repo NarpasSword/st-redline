@@ -72,12 +72,37 @@ async function pool(jobs, signal) {
     return results;
 }
 
+const CUT_ERRORS = { empty: 'the quote is empty', not_found: 'the quote does not occur in the message; copy it exactly', ambiguous: 'the quote occurs more than once; include more of the text after it' };
+
+/** One gate: asks where the message has to stop. Returns a CUT edit, or null when no cut is needed. */
+async function runGate(editor, mesId, original, context, signal, report) {
+    let refused = '';
+    for (let round = 0; round < Math.max(1, editor.rounds); round++) {
+        const body = [tag('message', original), refused && tag('refused_cut', refused) + '\n\nSend the cut again with a corrected quote, or an empty list to give it up.'].filter(Boolean).join('\n\n');
+        const { items, via, model } = await callTool(editor, await buildMessages(editor, mesId, body, context), TOOLS.cut, signal);
+        Object.assign(report, { via, model });
+        const asked = items.filter(i => typeof i?.quote === 'string' && i.quote.trim());
+        if (!asked.length) { delete report.rejected; return null; }
+        const cuts = asked.map(i => ({ ...core.makeCut(original, i.quote, { keepBlock: settings().protect_markup }), reason: String(i.reason ?? '') }));
+        const { left, ...cut } = cuts.filter(c => !c.error).sort((a, b) => a.start - b.start)[0] ?? {};
+        if (cut.before) {
+            delete report.rejected;
+            report.percent = cut.percent;
+            return { ...cut, id: st().uuidv4(), source: editor.name, tag: 'CUT', tier: 'P1', lanes: [editor.lane], over: !left || cut.percent > settings().cut_percent };
+        }
+        refused = cuts.map((c, n) => `- ${JSON.stringify(asked[n].quote)}: ${CUT_ERRORS[c.error]}`).join('\n');
+        report.rejected = cuts.map((c, n) => ({ find: asked[n].quote, error: CUT_ERRORS[c.error] }));
+        log(editor.name, 'refused cut', refused);
+    }
+    return null;
+}
+
 const guards = () => ({ paragraphs: settings().protect_paragraphs, protectMarkup: settings().protect_markup });
 
 function budgetLine(original, edits) {
     const cap = settings().cap_percent;
     if (!(cap > 0)) return '';
-    const total = core.words(original).length;
+    const total = core.keptWords(original, edits);
     const left = Math.max(0, Math.floor(total * cap / 100 - total * core.changePercent(original, edits) / 100));
     return `Word budget: change at most ${left} words in total (counting, per edit, the larger of words removed and words added). Edits over budget are dropped, lowest tier first.`;
 }
@@ -95,7 +120,7 @@ async function runEditor(editor, mesId, original, edits, findings, context, sign
     for (let round = 0; round < Math.max(1, editor.rounds); round++) {
         const body = [
             tag('message', core.render(original, edits)),
-            findings && round === 0 ? tag('findings', findingsBlock(original, findings)) : '',
+            findings && round === 0 ? tag('findings', findingsBlock(core.render(original, edits), findings)) : '',
             round > 0 ? tag('refused_edits', rejected.map(r => `- ${JSON.stringify(r.item)}\n  Refused: ${r.error}`).join('\n')) : '',
             round > 0 ? 'Your other edits are already in <message>. Send corrected versions of the refused edits only, or an empty list to give them up.' : '',
             budgetLine(original, edits),
@@ -124,7 +149,7 @@ async function runEditor(editor, mesId, original, edits, findings, context, sign
 
 /**
  * Runs the enabled editors on a message. Never touches the chat; returns the proposal:
- * {original, edits (kept), dropped (reverted/deferred), findings, report}.
+ * {original, edits (kept), dropped (reverted/deferred), findings, report, reroll (percent, when a cut is over the limit)}.
  */
 export async function runPipeline(mesId, { editors } = {}) {
     if (controller) throw new Error('The editors are already running.');
@@ -132,7 +157,7 @@ export async function runPipeline(mesId, { editors } = {}) {
     const original = msg.mes;
     const list = editors ?? preset().editors.filter(e => e.enabled);
     const by = role => list.filter(e => e.role === role);
-    if (!list.some(e => ['finder', 'editor', 'direct'].includes(e.role))) throw new Error('No finder or editor is enabled in this preset.');
+    if (!list.some(e => ['gate', 'finder', 'editor', 'direct'].includes(e.role))) throw new Error('No finder or editor is enabled in this preset.');
     if (by('finder').length && !by('editor').length) toast('info', 'Finders are on but no managing editor is, so findings are only listed.');
 
     controller = new AbortController();
@@ -144,6 +169,28 @@ export async function runPipeline(mesId, { editors } = {}) {
     const steps = list.filter(e => e.role !== 'memory').length;
     bar.start(steps, cancel);
     try {
+        // 0. cuts come first, so nobody works on text that is about to go
+        const gates = by('gate');
+        if (gates.length) {
+            bar.phase('Cut');
+            const cuts = (await pool(gates.map(e => async () => {
+                const r = entry(e);
+                try { return await runGate(e, mesId, original, context, signal, r); } catch (error) { signal.throwIfAborted(); r.error = error.message; return null; } finally { bar.tick(e.name); }
+            }), signal)).filter(c => c?.tag);
+            const cut = cuts.sort((a, b) => a.start - b.start)[0];
+            if (cut) {
+                const { over, ...edit } = cut;
+                if (over) {
+                    // too much would go: offer the cut switched off, and leave the reroll to the user
+                    last.original = last.result = original;
+                    last.report = `[${edit.lanes[0]}] ${edit.reason}`;
+                    return { original, edits: [], dropped: [{ ...edit, status: 'over the cut limit' }], findings: [], report, failed: false, reroll: edit.percent };
+                }
+                edits = [edit];
+            }
+        }
+        const text = core.render(original, edits);
+
         // 1. finders, in parallel
         const finders = by('finder');
         if (finders.length) {
@@ -151,7 +198,7 @@ export async function runPipeline(mesId, { editors } = {}) {
             const lanes = await pool(finders.map(e => async () => {
                 const r = entry(e);
                 try {
-                    const { items, via, model } = await callTool(e, await buildMessages(e, mesId, tag('message', original), context), TOOLS.findings, signal);
+                    const { items, via, model } = await callTool(e, await buildMessages(e, mesId, tag('message', text), context), TOOLS.findings, signal);
                     const good = items.filter(i => i && typeof i.quote === 'string' && i.quote.trim());
                     Object.assign(r, { found: good.length, via, model });
                     return good.map(i => ({ lane: e.lane, severity: String(i.severity ?? 'LOW').toUpperCase(), quote: i.quote, problem: String(i.problem ?? ''), fix: String(i.fix ?? ''), est_words: Number(i.est_words) || 0 }));

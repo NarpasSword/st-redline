@@ -64,6 +64,19 @@ const STORY_EDITOR = {
 - carry_forward: notes for whoever writes the next message. What landed, threads to build on, and habits to avoid, especially echoing. At most 150 words. This replaces the old notes.`,
 };
 
+const GATE = {
+    id: 'cut_gate', builtin: 'cut_gate', role: 'gate', lane: 'impersonation', name: '✂️ Impersonation cut', enabled: false, rounds: 2, context_length: 2, persona: true,
+    prompt: `{{user}} belongs to the player. Decide whether the message takes {{user}} over, and if it does, where it has to stop.
+Read <message> from the start and find the first sentence that gives {{user}} something the player did not write in <recent_messages>: speech, a decision, or a major action such as following, accepting, undressing, attacking or leaving.
+Then test it: imagine that sentence gone. Does the text after it still make sense?
+- If later text depends on it (someone answers what {{user}} "said", or the scene moves on because of what {{user}} "did"), the message has to be cut there. Quote that sentence. Everything from it to the end will be removed, so the player can answer for themselves.
+- If the message ends with it, or only {{user}}'s own words and actions follow, cut there too.
+- If nothing depends on it, do not cut. Another editor will fix that sentence.
+If the sentence before it only sets up the takeover and would hang in the air, start the cut there instead.
+Never a reason to cut: what others do to {{user}}, including touching or leading them; what {{user}} sees, hears or feels on their skin; small reactions such as a smile, a blush or a glance; a short recap of what the player already wrote; another character guessing or predicting; and anything the player asked the writer to write for {{user}}.
+Most messages need no cut. When in doubt, do not cut and submit an empty list.`,
+};
+
 const DIRECT = {
     id: 'lean_direct', builtin: 'lean_direct', role: 'direct', lane: 'lean', name: '⚡ All-in-one editor', enabled: true, rounds: 2, context_length: 2, style_sheet: true,
     prompt: `Find the real problems in the message and fix them yourself, in one go. Look for:
@@ -92,13 +105,14 @@ export const EDITOR_DEFAULTS = {
 const make = e => ({ ...EDITOR_DEFAULTS, ...structuredClone(e) });
 
 export const defaultPresets = () => [
-    { name: 'st-pipeline v3.1', common: COMMON, editors: [...FINDERS, MANAGING_EDITOR, judge(1), judge(2), judge(3), STORY_EDITOR].map(make) },
-    { name: 'Lean (one editor)', common: COMMON, editors: [DIRECT, CHARACTER].map(make) },
+    { name: 'st-pipeline v3.1', common: COMMON, editors: [GATE, ...FINDERS, MANAGING_EDITOR, judge(1), judge(2), judge(3), STORY_EDITOR].map(make) },
+    { name: 'Lean (one editor)', common: COMMON, editors: [GATE, DIRECT, CHARACTER].map(make) },
 ];
 
-export const builtinPrompt = id => [...FINDERS, MANAGING_EDITOR, judge(1), STORY_EDITOR, DIRECT, CHARACTER].find(e => e.builtin === id)?.prompt ?? null;
+export const builtinPrompt = id => [GATE, ...FINDERS, MANAGING_EDITOR, judge(1), STORY_EDITOR, DIRECT, CHARACTER].find(e => e.builtin === id)?.prompt ?? null;
 
 export const NEW_PROMPTS = {
+    gate: GATE.prompt,
     finder: `Your lane: (name it).\n(Say what to look for.)\n\n${FINDER_TAIL}`,
     editor: MANAGING_EDITOR.prompt,
     judge: judge(1).prompt,
@@ -107,6 +121,7 @@ export const NEW_PROMPTS = {
 };
 
 export const ROLES = {
+    gate: { title: 'Cut', hint: 'Runs first. Ends the message where it starts speaking or acting for you, so the other editors only work on what is left.' },
     finder: { title: 'Finders', hint: 'Run in parallel. Each reports issues in its own lane; none of them edits.' },
     editor: { title: 'Managing editor', hint: 'Confirms the findings and makes the edits with tool calls.' },
     judge: { title: 'Blind judges', hint: 'Compare each WORDING edit with the original without knowing which is which. LOGIC and ECHO edits skip the vote.' },
@@ -116,7 +131,7 @@ export const ROLES = {
 
 export const DEFAULT_SETTINGS = {
     enabled: true, autorun: false, skip_review: false, hide_until_done: false, replace_in_place: false, lock_review_text: false,
-    default_connection: '', max_parallel: 4, max_tokens: 8192, timeout: 600, cap_percent: 10, need_percent: 66, min_chars: 0,
+    default_connection: '', max_parallel: 4, max_tokens: 8192, timeout: 600, cap_percent: 10, cut_percent: 60, need_percent: 66, min_chars: 0,
     protect_paragraphs: true, protect_markup: true, regex_context: true, context_as_roles: false, compatibility: false,
     inject_carry_forward: false, debug: false, active_preset: 0,
 };

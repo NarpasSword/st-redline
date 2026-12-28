@@ -57,6 +57,11 @@ async function redraw(mesId, msg) {
 
 const block = mesId => document.querySelector(`#chat .mes[mesid="${mesId}"]`);
 
+function summary(original, edits) {
+    const cut = core.cutPercent(original, edits), n = edits.filter(e => e.tag !== 'CUT').length;
+    return `${cut ? `Cut the last ${Math.round(cut)}%. ` : ''}${n} edit${n === 1 ? '' : 's'}, ${core.changePercent(original, edits).toFixed(1)}% of words changed.`;
+}
+
 /** Runs the editors on a message and saves the result. Returns the final text, or null when nothing was saved. */
 export async function editMessage(mesId, { editors, skipReview = settings().skip_review, auto = false } = {}) {
     const ctx = st(), msg = ctx.chat[mesId];
@@ -70,6 +75,7 @@ export async function editMessage(mesId, { editors, skipReview = settings().skip
         for (;;) {
             const proposal = await runPipeline(mesId, { editors });
             if (proposal.failed) return null; // each failure was already shown
+            if (proposal.reroll) toast('warning', `This message takes over your character early on. Stopping it there would cut ${Math.round(proposal.reroll)}% (your limit is ${settings().cut_percent}%), so nothing was cut. A reroll is probably better.`);
             const offers = proposal.edits.length + proposal.dropped.length;
             if (!offers && !(proposal.findings.length && !skipReview)) { if (!auto) toast('success', 'Nothing needed fixing.'); return null; }
             let result = { action: 'accept', edits: proposal.edits, dropped: proposal.dropped };
@@ -77,9 +83,9 @@ export async function editMessage(mesId, { editors, skipReview = settings().skip
             if (result.action === 'again') continue;
             if (result.action !== 'accept') return null;
             const text = core.render(target.original, result.edits);
-            if (text === target.original) { toast('info', 'No edits were kept.'); return null; }
+            if (text === target.original) { if (!proposal.reroll) toast('info', 'No edits were kept.'); return null; }
             if (!await commit(target, text, { ...proposal, ...result })) return null;
-            if (skipReview) toast('success', `${result.edits.length} edit${result.edits.length === 1 ? '' : 's'}, ${core.changePercent(target.original, result.edits).toFixed(1)}% of words changed.`);
+            if (skipReview) toast('success', summary(target.original, result.edits));
             await runMemory(mesId, editors);
             return text;
         }

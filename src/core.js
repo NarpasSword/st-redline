@@ -99,7 +99,8 @@ export function render(original, edits, from = 0, to = original.length) {
 
 export const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 
-const strongestTag = tags => TAGS.find(t => tags.includes(t)) ?? 'WORDING';
+const isCut = e => e.tag === 'CUT'; // made by Redline from a gate's verdict; editors can't use this tag
+const strongestTag = tags => ['CUT', ...TAGS].find(t => tags.includes(t)) ?? 'WORDING';
 
 /**
  * Adds an edit given in coordinates of the CURRENT text (original + edits). If it touches earlier edits they are
@@ -178,6 +179,43 @@ export function applyItems(original, edits, items, { source = '', guards = {}, n
     return { edits: list, rejected, applied };
 }
 
+// ---------- cuts ----------
+
+// A status block at the very end of the message (code fence or HTML element) is not part of the story.
+const TRAILING_BLOCK = /\n\s*(?:```(?:(?!```)[\s\S])*```|<([a-z][\w-]*)\b[^>]*>(?:(?!<\1\b)[\s\S])*<\/\1>)\s*$/i;
+
+/** Where the quotation mark or asterisk still open at the end of `text` starts, or -1. */
+function openMark(text) {
+    const open = {};
+    for (let i = text.lastIndexOf('\n') + 1; i < text.length; i++) {
+        const c = text[i];
+        if (c === '\u201C') open.curly = i;
+        else if (c === '\u201D') delete open.curly;
+        else if (c === '"' || c === '*') { if (c in open) delete open[c]; else open[c] = i; }
+    }
+    return Math.min(...Object.values(open), Infinity);
+}
+
+/**
+ * Cuts everything from `quote` to the end of the message, keeping a trailing status block.
+ * Returns {start, end, before, after, percent, left} (left: is any story text left?) or {error}.
+ */
+export function makeCut(original, quote, { keepBlock = true } = {}) {
+    const at = locate(original, quote);
+    if (at.error) return at;
+    const block = keepBlock ? TRAILING_BLOCK.exec(original) : null;
+    const end = block ? block.index : original.length;
+    if (at.start >= end) return { error: 'not_found' };
+    // never leave half a quote or half an *action* behind
+    const head = original.slice(0, Math.min(at.start, openMark(original.slice(0, at.start)))).trimEnd();
+    const before = original.slice(head.length, end);
+    const percent = 100 * words(before).length / Math.max(1, words(original.slice(0, end)).length);
+    return { start: head.length, end, before, after: '', percent, left: Boolean(head) };
+}
+
+/** Share of the story text that the cuts among `edits` remove. */
+export const cutPercent = (original, edits) => Math.min(100, edits.filter(isCut).reduce((n, e) => n + (e.percent ?? 100 * words(e.before).length / Math.max(1, words(original).length)), 0));
+
 // ---------- diff and cap (same measure as st-pipeline's edit_ratio.py) ----------
 
 export const words = s => s.match(/\S+/g) ?? [];
@@ -237,18 +275,22 @@ export function changedWords(before, after) {
     return total + Math.max(del, ins);
 }
 
+/** Words left after the cuts; the word cap is measured against these. */
+export const keptWords = (original, edits) => words(render(original, edits.filter(isCut))).length;
+
+/** Share of the words changed by edits. Cuts have their own limit and don't count. */
 export function changePercent(original, edits) {
-    return 100 * edits.reduce((n, e) => n + changedWords(e.before, e.after), 0) / Math.max(1, words(original).length);
+    return 100 * edits.filter(e => !isCut(e)).reduce((n, e) => n + changedWords(e.before, e.after), 0) / Math.max(1, keptWords(original, edits));
 }
 
 /** Keeps edits in priority order (tier, then LOGIC/ECHO before WORDING, then position) while they fit the cap. */
 export function applyCap(original, edits, capPercent) {
     if (!(capPercent > 0)) return { kept: sorted(edits), deferred: [] };
-    const budget = words(original).length * capPercent / 100;
+    const budget = keptWords(original, edits) * capPercent / 100;
     const rank = e => TIERS.indexOf(e.tier) * 10 + (e.tag === 'WORDING' ? 1 : 0);
-    const kept = [], deferred = [];
+    const kept = edits.filter(isCut), deferred = [];
     let used = 0;
-    for (const e of [...edits].sort((a, b) => rank(a) - rank(b) || a.start - b.start)) {
+    for (const e of edits.filter(x => !isCut(x)).sort((a, b) => rank(a) - rank(b) || a.start - b.start)) {
         const cost = changedWords(e.before, e.after);
         if (used + cost <= budget) { used += cost; kept.push(e); } else deferred.push(e);
     }
@@ -275,7 +317,8 @@ export function buildBallot(original, edits, seed) {
     const items = edits.filter(e => e.tag === 'WORDING').map((e, i) => {
         const from = original.lastIndexOf('\n', e.start - 1) + 1;
         const nl = original.indexOf('\n', e.end);
-        const to = nl === -1 ? original.length : nl;
+        const cut = fixed.find(x => isCut(x) && x.start >= e.end);
+        const to = Math.min(nl === -1 ? original.length : nl, cut?.start ?? Infinity);
         const plain = render(original, fixed, from, to), edited = render(original, [...fixed, e], from, to);
         const editFirst = random() < 0.5;
         return { key: `g${i + 1}`, editId: e.id, editOption: editFirst ? 1 : 2, options: editFirst ? [edited, plain] : [plain, edited] };
