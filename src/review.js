@@ -15,8 +15,8 @@ export async function review(proposal, { reopened = false, stale = false } = {})
     const meter = h('div', { class: 'redline_meter' });
     const full = h('div', { class: 'redline_full' });
     const refresh = () => {
-        const edits = chosen(), pct = core.changePercent(original, edits), cap = settings().cap_percent;
-        meter.textContent = `${edits.length} of ${rows.length} edits on · ${pct.toFixed(1)}% of words changed${cap > 0 ? ` (cap ${cap}%)` : ''}`;
+        const edits = chosen(), pct = core.changePercent(original, edits), cap = settings().cap_percent, cut = core.cutPercent(original, edits);
+        meter.textContent = `${edits.length} of ${rows.length} edits on · ${pct.toFixed(1)}% of words changed${cap > 0 ? ` (cap ${cap}%)` : ''}${cut ? ` · last ${Math.round(cut)}% cut` : ''}`;
         meter.classList.toggle('redline_over', cap > 0 && pct > cap);
         const nodes = [];
         let at = 0;
@@ -51,6 +51,7 @@ export async function review(proposal, { reopened = false, stale = false } = {})
         h('div', {}, h('span', { class: 'redline_chip' }, f.lane), h('span', { class: 'redline_chip' }, f.severity)),
         h('div', { class: 'redline_quote' }, f.quote), h('div', {}, f.problem), f.fix && h('div', { class: 'redline_reason' }, `Fix: ${f.fix}`)));
     const describe = r => r.error ? `failed: ${r.error}` : r.skipped ? `skipped: ${r.skipped}`
+        : r.role === 'gate' ? (r.percent ? `cut at ${Math.round(100 - r.percent)}%, removing ${Math.round(r.percent)}%` : 'no cut')
         : r.role === 'finder' ? `${r.found} found, ${r.accepted} edited` : r.role === 'judge' ? `${r.votes} votes`
             : `${r.applied} edits${r.rejected?.length ? `, ${r.rejected.length} refused` : ''}`;
     const reportTable = h('table', { class: 'redline_report' }, report.map(r => h('tr', {},

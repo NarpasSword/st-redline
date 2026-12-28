@@ -59,12 +59,12 @@ function editorRow(e) {
         const prompt = h('textarea', { class: 'text_pole', rows: 10, value: e.prompt, onchange: ev => { e.prompt = ev.target.value; save(); } });
         body.replaceChildren(
             h('label', {}, 'Name', h('input', { type: 'text', class: 'text_pole', value: e.name, onchange: ev => { e.name = ev.target.value; save(); render(); } })),
-            ['finder', 'direct'].includes(e.role) ? h('label', { title: 'Short id shown on this editor\'s findings and edits' }, 'Lane', h('input', { type: 'text', class: 'text_pole', value: e.lane, onchange: ev => { e.lane = ev.target.value.trim().toLowerCase() || 'custom'; save(); } })) : '',
+            ['gate', 'finder', 'direct'].includes(e.role) ? h('label', { title: 'Short id shown on this editor\'s findings and edits' }, 'Lane', h('input', { type: 'text', class: 'text_pole', value: e.lane, onchange: ev => { e.lane = ev.target.value.trim().toLowerCase() || 'custom'; save(); } })) : '',
             h('label', {}, 'Prompt', prompt),
             h('div', { class: 'redline_grid' },
                 number(e, 'context_length', 'Recent messages', 'How many earlier messages this editor may read'),
                 number(e, 'max_tokens', 'Max response tokens', '0 uses the global setting'),
-                ['editor', 'direct'].includes(e.role) ? number(e, 'rounds', 'Rounds', 'Extra rounds let the editor correct edits that did not match', 1) : '',
+                ['gate', 'editor', 'direct'].includes(e.role) ? number(e, 'rounds', 'Rounds', 'Extra rounds let the editor correct edits that did not match', 1) : '',
                 h('label', { class: 'redline_number', title: 'Auto tries tool calls first and falls back to JSON' }, h('span', {}, 'Answer format'),
                     h('select', { class: 'text_pole', onchange: ev => { e.mode = ev.target.value; save(); } },
                         [['auto', 'Auto'], ['tools', 'Tool calls'], ['json', 'JSON']].map(([v, t]) => h('option', { value: v, selected: e.mode === v }, t))))),
@@ -92,7 +92,7 @@ function roleSection(role) {
     const mine = preset().editors.filter(e => e.role === role);
     const list = h('div', { class: 'redline_list', dataset: { role } }, mine.map(editorRow));
     const add = () => {
-        const e = { ...EDITOR_DEFAULTS, id: st().uuidv4(), role, name: 'New editor', prompt: NEW_PROMPTS[role], rounds: ['editor', 'direct'].includes(role) ? 2 : 1, use_common: role !== 'judge' };
+        const e = { ...EDITOR_DEFAULTS, id: st().uuidv4(), role, name: 'New editor', prompt: NEW_PROMPTS[role], rounds: ['gate', 'editor', 'direct'].includes(role) ? 2 : 1, ...(role === 'gate' ? { name: 'Impersonation cut', lane: 'impersonation', persona: true, context_length: 2 } : {}), use_common: role !== 'judge' };
         preset().editors.push(e); open.add(e.id); save(); render();
     };
     const setAll = on => { mine.forEach(e => { e.enabled = on; }); save(); render(); };
@@ -156,6 +156,7 @@ export function render() {
         check(s, 'replace_in_place', 'Replace the message instead of adding a swipe'),
         h('label', {}, 'Default connection', connectionSelect(s, 'default_connection', 'Same as current')),
         number(s, 'cap_percent', 'Max words changed (%)', 'Measured against the original message. 0 turns the cap off'),
+        number(s, 'cut_percent', 'Largest cut (%)', 'The most a cut may remove from the end of a message. A bigger cut is not made and a reroll is suggested. 100 = no limit, 0 = never cut'),
         drawer('Advanced', [
             number(s, 'max_parallel', 'Parallel requests', 'Finders and judges running at once', 1),
             number(s, 'max_tokens', 'Max response tokens', 'Reasoning models need room to think', 256),

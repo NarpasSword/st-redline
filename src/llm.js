@@ -29,6 +29,13 @@ export const TOOLS = {
             reason: str('Why, in one short sentence.'),
         }, ['find', 'replace', 'tag', 'tier', 'reason']),
     },
+    cut: {
+        name: 'cut_message', key: 'cuts', description: 'Cut the message from one point to its end. Call once with one entry, or with an empty list if the message should not be cut.',
+        parameters: list('cuts', 'At most one cut.', {
+            quote: str('The first sentence that has to go, copied exactly from the message. Everything from here to the end is removed.'),
+            reason: str('Why, in one short sentence.'),
+        }, ['quote', 'reason']),
+    },
     votes: {
         name: 'cast_votes', key: 'votes', description: 'Cast one vote for every passage on the ballot.',
         parameters: list('votes', 'One vote per passage.', {

@@ -23,7 +23,20 @@ You need the built-in Connection Profiles extension and at least one profile. Te
 5. You **review** the result: switch single edits on or off, or reword them.
 6. The result is saved as a **new swipe**. The original stays one swipe away.
 
+An optional **cut** can run before all of this, see [Cutting impersonation](#cutting-impersonation).
+
 An optional **story editor** then updates a per-chat style sheet, which the logic finder reads, and notes for the next message.
+
+## Cutting impersonation
+
+When a reply starts speaking or acting for you, the rest of it is usually built on that, and small edits can't save it. The **Impersonation cut** ends the message at that point instead, so it is your turn.
+
+- It runs first, so the other editors only work on what is left.
+- It cuts only when later text depends on the takeover, or when nothing but the takeover follows. Small slips are left to the other editors.
+- **Largest cut (%)** sets how much of a message may be removed (default 60). If more would have to go, nothing is cut, the other editors don't run, and Redline suggests a reroll. In the review window you can still switch that cut on. 100 means no limit, 0 means never cut.
+- Cuts skip the judges and don't count toward the word cap. A status block (code fence or HTML) at the end of the message is kept while **Protect markup** is on.
+
+It is off in the built-in presets. Presets you already have don't include it: press **+** next to **Cut** to add it.
 
 ## Presets
 
