@@ -1,5 +1,5 @@
 import * as core from './core.js';
-import { st, settings, preset, notes, log, toast, last, saveNotes } from './state.js';
+import { st, settings, preset, wordCap, notes, log, toast, last, saveNotes } from './state.js';
 import { TOOLS, callTool } from './llm.js';
 import { bar } from './bar.js';
 
@@ -99,8 +99,7 @@ async function runGate(editor, mesId, original, context, signal, report) {
 
 const guards = () => ({ paragraphs: settings().protect_paragraphs, protectMarkup: settings().protect_markup });
 
-function budgetLine(original, edits) {
-    const cap = settings().cap_percent;
+function budgetLine(original, edits, cap) {
     if (!(cap > 0)) return '';
     const total = core.keptWords(original, edits);
     const left = Math.max(0, Math.floor(total * cap / 100 - total * core.changePercent(original, edits) / 100));
@@ -123,7 +122,7 @@ async function runEditor(editor, mesId, original, edits, findings, context, sign
             findings && round === 0 ? tag('findings', findingsBlock(core.render(original, edits), findings)) : '',
             round > 0 ? tag('refused_edits', rejected.map(r => `- ${JSON.stringify(r.item)}\n  Refused: ${r.error}`).join('\n')) : '',
             round > 0 ? 'Your other edits are already in <message>. Send corrected versions of the refused edits only, or an empty list to give them up.' : '',
-            budgetLine(original, edits),
+            budgetLine(original, edits, context.cap),
         ].filter(Boolean).join('\n\n');
         let answer;
         try {
@@ -149,7 +148,7 @@ async function runEditor(editor, mesId, original, edits, findings, context, sign
 
 /**
  * Runs the enabled editors on a message. Never touches the chat; returns the proposal:
- * {original, edits (kept), dropped (reverted/deferred), findings, report, reroll (percent, when a cut is over the limit)}.
+ * {original, edits (kept), dropped (reverted/deferred), findings, report, cap, reroll (percent, when a cut is over the limit)}.
  */
 export async function runPipeline(mesId, { editors } = {}) {
     if (controller) throw new Error('The editors are already running.');
@@ -162,7 +161,7 @@ export async function runPipeline(mesId, { editors } = {}) {
 
     controller = new AbortController();
     const { signal } = controller;
-    const context = { common: preset().common };
+    const context = { common: preset().common, cap: wordCap() };
     const report = [];
     const entry = e => { const r = { name: e.name, role: e.role, lane: e.lane }; report.push(r); return r; };
     let edits = [], reverted = [], findings = [];
@@ -184,7 +183,7 @@ export async function runPipeline(mesId, { editors } = {}) {
                     // too much would go: offer the cut switched off, and leave the reroll to the user
                     last.original = last.result = original;
                     last.report = `[${edit.lanes[0]}] ${edit.reason}`;
-                    return { original, edits: [], dropped: [{ ...edit, status: 'over the cut limit' }], findings: [], report, failed: false, reroll: edit.percent };
+                    return { original, edits: [], dropped: [{ ...edit, status: 'over the cut limit' }], findings: [], report, cap: context.cap, failed: false, reroll: edit.percent };
                 }
                 edits = [edit];
             }
@@ -248,7 +247,7 @@ export async function runPipeline(mesId, { editors } = {}) {
         }
 
         // 5. word cap, measured against the original
-        const cap = core.applyCap(original, edits, settings().cap_percent);
+        const cap = core.applyCap(original, edits, context.cap);
         const dropped = [...reverted, ...cap.deferred.map(e => ({ ...e, status: 'over the word cap' }))];
         // a dropped edit can only be offered again if nothing that was kept touches the same words
         const offered = [];
@@ -260,7 +259,7 @@ export async function runPipeline(mesId, { editors } = {}) {
         last.original = original;
         last.result = core.render(original, cap.kept);
         last.report = findings.map(f => `[${f.lane}] ${f.severity}: ${f.problem}`).join('\n');
-        return { original, edits: cap.kept, dropped: offered, findings, report, failed: errors.length === report.length };
+        return { original, edits: cap.kept, dropped: offered, findings, report, cap: context.cap, failed: errors.length === report.length };
     } finally {
         controller = null;
         bar.stop();

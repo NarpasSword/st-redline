@@ -9,8 +9,16 @@ const open = new Set();
 
 const check = (obj, key, label, title, after) => h('label', { class: 'checkbox_label', title },
     h('input', { type: 'checkbox', checked: Boolean(obj[key]), dataset: { key }, onchange: e => { obj[key] = e.target.checked; save(); after?.(); } }), h('span', {}, label));
-const number = (obj, key, label, title, min = 0, step = 1) => h('label', { class: 'redline_number', title }, h('span', {}, label),
-    h('input', { type: 'number', class: 'text_pole', min, step, value: obj[key], dataset: { key }, onchange: e => { obj[key] = Math.max(min, Number(e.target.value) || 0); e.target.value = obj[key]; save(); } }));
+const number = (obj, key, label, title, min = 0, step = 1, after) => h('label', { class: 'redline_number', title }, h('span', {}, label),
+    h('input', { type: 'number', class: 'text_pole', min, step, value: obj[key], dataset: { key }, onchange: e => { obj[key] = Math.max(min, Number(e.target.value) || 0); e.target.value = obj[key]; save(); after?.(); } }));
+/** The active preset's own word cap; empty means the general setting applies. */
+const presetCap = () => h('label', { class: 'redline_number', title: 'Only for this preset. Leave empty to use the general setting above. 0 turns the cap off' }, h('span', {}, 'Max words changed in this preset (%)'),
+    h('input', { type: 'number', class: 'text_pole', min: 0, step: 1, value: preset().cap_percent ?? '', placeholder: `${settings().cap_percent} (general)`, id: 'redline_preset_cap', onchange: e => {
+        const v = e.target.value.trim();
+        if (v === '') delete preset().cap_percent; else preset().cap_percent = Math.max(0, Number(v) || 0);
+        e.target.value = preset().cap_percent ?? '';
+        save();
+    } }));
 const icon = (name, title, onclick) => h('div', { class: `menu_button fa-solid ${name}`, title, onclick });
 const drawer = (title, body, isOpen, onToggle) => {
     const content = h('div', { class: 'redline_drawer_body', hidden: !isOpen }, body);
@@ -115,7 +123,8 @@ async function importPreset(file) {
         const p = JSON.parse(await file.text());
         if (typeof p?.name !== 'string' || !Array.isArray(p.editors) || !p.editors.every(e => ROLES[e?.role] && typeof e.prompt === 'string')) throw new Error('not a Redline preset');
         const editors = p.editors.map(e => ({ ...EDITOR_DEFAULTS, ...e, name: String(e.name ?? 'Editor'), id: String(e.id ?? st().uuidv4()) }));
-        settings().presets.push({ name: p.name, common: String(p.common ?? ''), editors });
+        const cap = p.cap_percent == null ? NaN : Number(p.cap_percent);
+        settings().presets.push({ name: p.name, common: String(p.common ?? ''), editors, ...(cap >= 0 ? { cap_percent: cap } : {}) });
         selectPreset(settings().presets.length - 1);
     } catch (e) { toast('error', `Import failed: ${e.message}`); }
 }
@@ -155,7 +164,7 @@ export function render() {
         check(s, 'hide_until_done', 'Hide new messages until edited', 'Only for auto-run'),
         check(s, 'replace_in_place', 'Replace the message instead of adding a swipe'),
         h('label', {}, 'Default connection', connectionSelect(s, 'default_connection', 'Same as current')),
-        number(s, 'cap_percent', 'Max words changed (%)', 'Measured against the original message. 0 turns the cap off'),
+        number(s, 'cap_percent', 'Max words changed (%)', 'Measured against the original message. 0 turns the cap off. A preset can have its own value', 0, 1, render),
         number(s, 'cut_percent', 'Largest cut (%)', 'The most a cut may remove from the end of a message. A bigger cut is not made and a reroll is suggested. 100 = no limit, 0 = never cut'),
         drawer('Advanced', [
             number(s, 'max_parallel', 'Parallel requests', 'Finders and judges running at once', 1),
@@ -169,7 +178,7 @@ export function render() {
             check(s, 'debug', 'Debug log', 'Prints full requests to the browser console'),
         ], open.has('advanced'), v => v ? open.add('advanced') : open.delete('advanced')),
         drawer('Story notes for this chat', notesPanel(), open.has('notes'), v => v ? open.add('notes') : open.delete('notes')),
-        h('hr'), presetBar(),
+        h('hr'), presetBar(), presetCap(),
         drawer('Desk rules (sent to every editor except the judges)', h('textarea', { class: 'text_pole', rows: 6, value: preset().common, onchange: e => { preset().common = e.target.value; save(); } }), open.has('rules'), v => v ? open.add('rules') : open.delete('rules')),
         ...Object.keys(ROLES).map(roleSection));
 

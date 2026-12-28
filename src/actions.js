@@ -21,7 +21,7 @@ async function commit(target, text, proposal) {
         toast('warning', 'The message changed while the editors were working, so nothing was saved.');
         return false;
     }
-    const data = { original, edits: proposal.edits, dropped: proposal.dropped, findings: proposal.findings, report: proposal.report };
+    const data = { original, edits: proposal.edits, dropped: proposal.dropped, findings: proposal.findings, report: proposal.report, cap: proposal.cap };
     if (settings().replace_in_place) {
         msg.mes = text;
         msg.extra = { ...msg.extra, [KEY]: data };

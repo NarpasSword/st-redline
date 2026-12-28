@@ -1,5 +1,5 @@
 import * as core from './core.js';
-import { st, settings, h } from './state.js';
+import { st, settings, wordCap, h } from './state.js';
 
 const diffNodes = (a, b) => core.wordDiff(a, b).map(p => p.op === 'same' ? p.text : h(p.op, {}, p.text));
 
@@ -15,7 +15,7 @@ export async function review(proposal, { reopened = false, stale = false } = {})
     const meter = h('div', { class: 'redline_meter' });
     const full = h('div', { class: 'redline_full' });
     const refresh = () => {
-        const edits = chosen(), pct = core.changePercent(original, edits), cap = settings().cap_percent, cut = core.cutPercent(original, edits);
+        const edits = chosen(), pct = core.changePercent(original, edits), cap = proposal.cap ?? wordCap(), cut = core.cutPercent(original, edits);
         meter.textContent = `${edits.length} of ${rows.length} edits on · ${pct.toFixed(1)}% of words changed${cap > 0 ? ` (cap ${cap}%)` : ''}${cut ? ` · last ${Math.round(cut)}% cut` : ''}`;
         meter.classList.toggle('redline_over', cap > 0 && pct > cap);
         const nodes = [];
