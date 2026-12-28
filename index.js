@@ -3,6 +3,7 @@ import { mount, render } from './src/ui.js';
 import { registerCommands } from './src/commands.js';
 import { cancel, isRunning } from './src/pipeline.js';
 import { editMessage, reviewAgain, markButtons } from './src/actions.js';
+import { dropInheritedReport } from './src/swipes.js';
 
 const AUTO_TYPES = new Set([undefined, null, '', 'normal', 'swipe', 'regenerate', 'continue', 'append', 'appendFinal', 'group_chat']);
 let mutexHeld = false;
@@ -42,6 +43,8 @@ jQuery(() => {
     // A new swipe or regeneration makes a running edit pointless.
     eventSource.on(E.GENERATION_STARTED, (type, _options, dryRun) => { if (!dryRun && isRunning() && ['swipe', 'regenerate', 'continue'].includes(type)) cancel(); });
     eventSource.on(E.CHAT_CHANGED, () => { cancel(); applyInjection(); render(); setTimeout(markButtons, 0); });
+    // Fires before a reroll starts generating, so the new swipe is saved without the old edit's report.
+    eventSource.on(E.MESSAGE_SWIPED, mesId => { dropInheritedReport(st().chat[Number(mesId)]); });
     for (const ev of [E.MESSAGE_SWIPED, E.MESSAGE_UPDATED, E.MORE_MESSAGES_LOADED]) if (ev) eventSource.on(ev, () => setTimeout(markButtons, 0));
     for (const ev of [E.CONNECTION_PROFILE_CREATED, E.CONNECTION_PROFILE_DELETED, E.CONNECTION_PROFILE_UPDATED]) if (ev) eventSource.on(ev, render);
     applyInjection();
