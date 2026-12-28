@@ -250,9 +250,6 @@ export async function runPipeline(mesId, { editors } = {}) {
         // 5. word cap, measured against the original
         const cap = core.applyCap(original, edits, settings().cap_percent);
         const dropped = [...reverted, ...cap.deferred.map(e => ({ ...e, status: 'over the word cap' }))];
-        // a dropped edit can only be offered again if nothing that was kept touches the same words
-        const offered = [];
-        for (const e of dropped) if (![...cap.kept, ...offered].some(k => core.overlaps(k, e))) offered.push(e);
 
         for (const r of report.filter(x => x.role === 'finder')) r.accepted = edits.filter(e => e.lanes.includes(r.lane)).length;
         const errors = report.filter(r => r.error);
@@ -260,7 +257,7 @@ export async function runPipeline(mesId, { editors } = {}) {
         last.original = original;
         last.result = core.render(original, cap.kept);
         last.report = findings.map(f => `[${f.lane}] ${f.severity}: ${f.problem}`).join('\n');
-        return { original, edits: cap.kept, dropped: offered, findings, report, failed: errors.length === report.length };
+        return { original, edits: cap.kept, dropped, findings, report, failed: errors.length === report.length };
     } finally {
         controller = null;
         bar.stop();

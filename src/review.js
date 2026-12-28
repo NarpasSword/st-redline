@@ -25,6 +25,7 @@ export async function review(proposal, { reopened = false, stale = false } = {})
             at = e.end;
         }
         full.replaceChildren(...nodes, original.slice(at));
+        for (const r of rows) r.update?.(edits);
     };
 
     const card = row => {
@@ -35,15 +36,25 @@ export async function review(proposal, { reopened = false, stale = false } = {})
             oninput: ev => { e.after = ev.target.value; diff.replaceChildren(...diffNodes(e.before, e.after)); refresh(); },
         });
         const status = row.on ? (e.votes ? `kept ${e.votes}` : '') : `${e.status ?? 'off'}${e.votes ? ` ${e.votes}` : ''}`;
+        const blocked = h('div', { class: 'redline_reason', hidden: true });
+        let toggle;
         const el = h('div', { class: `redline_card${row.on ? '' : ' redline_off'}` },
             h('label', { class: 'checkbox_label' },
-                h('input', { type: 'checkbox', checked: row.on, disabled: stale, onchange: ev => { row.on = ev.target.checked; el.classList.toggle('redline_off', !row.on); refresh(); } }),
+                toggle = h('input', { type: 'checkbox', checked: row.on, disabled: stale, onchange: ev => { row.on = ev.target.checked; el.classList.toggle('redline_off', !row.on); refresh(); } }),
                 h('span', { class: `redline_chip redline_${e.tag}` }, e.tag), h('span', { class: 'redline_chip' }, e.tier),
                 e.lanes.map(l => h('span', { class: 'redline_chip' }, l)),
                 status && h('span', { class: 'redline_status' }, status)),
             diff,
             e.reason && h('div', { class: 'redline_reason' }, e.reason),
+            blocked,
             !settings().lock_review_text && !stale && box);
+        // two edits of the same words can't both be on
+        row.update = on => {
+            const other = row.on ? null : core.blockedBy(e, on);
+            toggle.disabled = stale || Boolean(other);
+            blocked.hidden = !other;
+            blocked.textContent = other ? `Changes the same words as an edit by ${other.source || 'another editor'}. Switch that one off to use this one.` : '';
+        };
         return el;
     };
 

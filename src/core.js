@@ -99,6 +99,9 @@ export function render(original, edits, from = 0, to = original.length) {
 
 export const overlaps = (a, b) => a.start < b.end && b.start < a.end;
 
+/** The edit among `on` that keeps `edit` from being switched on, because both change the same words. */
+export const blockedBy = (edit, on) => on.find(e => e.id !== edit.id && overlaps(e, edit));
+
 const isCut = e => e.tag === 'CUT'; // made by Redline from a gate's verdict; editors can't use this tag
 const strongestTag = tags => ['CUT', ...TAGS].find(t => tags.includes(t)) ?? 'WORDING';
 
